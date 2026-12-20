@@ -15,8 +15,9 @@ In this repository, I attempted to procedurally generate floating islands. Using
 # Future Challenges
 
 Despite repeated trial and error, I was unable to align the top and bottom terrain layers perfectly without any gaps. Additionally, the edges ended up jagged, which doesn’t look very nice when viewed up close.
-I’d like to find a way to eliminate these gaps and achieve a clean finish along the edges.
-If anyone knows how to do this, I’d greatly appreciate your help.
+I’d like to find a way to eliminate these gaps and achieve a clean finish along the edges. Also, while I have implemented both the GeoMipTerrain version and the ShaderTerrainMesh version, the ShaderTerrainMesh version causes the terrain to gradually disappear as the camera gets closer.
+I've tried various solutions, but I haven't been able to resolve this issue yet.
+If anyone knows how to do these, I’d greatly appreciate your help.
 
 <img width="779" height="257" alt="Image" src="https://github.com/user-attachments/assets/1ec07962-264c-4038-a0c2-96947e9adcde" />
 
