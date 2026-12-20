@@ -1,8 +1,9 @@
+import math
 import random
 
 import numpy as np
-from panda3d.core import NodePath, PandaNode
-from panda3d.core import Point3, Vec3
+from panda3d.core import NodePath
+from panda3d.core import Point3, Vec3, Quat
 from panda3d.core import OmniBoundingVolume
 from panda3d.core import Shader, ShaderBuffer, GeomEnums
 
@@ -21,12 +22,12 @@ class Vegetation:
 
     def generate(self, parent, heightfield_img):
         positions = self.get_positions(parent, heightfield_img)
-        dummy = NodePath(PandaNode("dummy_transform"))
         mat_plants = []
 
         for pos in positions:
             pos_w = Point3(*pos)
-            mat_data = self.transform_plant(dummy, pos_w, Vec3.up())
+            normal = parent.island.top_island.calc_normal_from_heightmap(pos_w.x + 257 / 2, pos_w.y + 257 / 2)
+            mat_data = self.transform_plant(pos_w, normal)
             mat_plants.append(mat_data)
 
         self.vegetation(parent, mat_plants)
@@ -86,21 +87,36 @@ class Vegetation:
         model.set_shader(Shader.load(Shader.SL_GLSL, vertex='shaders/instancing_v.glsl', fragment='shaders/instancing_f.glsl'))
         model.set_shader_input("instanced_object", ShaderBuffer('DataBuffer', raw_buffer_data, GeomEnums.UH_static))
 
-    def transform_plant(self, dummy_np, pos, normal):
+    def calc_hpr(self, normal):
+        up = Vec3.up()
+        # Calculate the angle in radians from the dot product of two vectors,
+        # and prevent the result from exceeding the range of -1.0 to 1.0 due to floating-point error.
+        dot = max(-1.0, min(1.0, up.dot(normal)))
+        angle_rad = math.acos(dot)
+        # Find the rotation axis (cross product).
+        axis = up.cross(normal)
+
+        if axis.length_squared() <= 0.001:
+            return None
+
+        axis.normalize()
+        quat = Quat()
+        quat.set_from_axis_angle_rad(angle_rad, axis)
+        return quat.get_hpr()
+
+    def transform_plant(self, pos, normal):
         """Using a dummy NodePath, calculate the plant's translation, rotation,
             and scaling, and store the results in a temporary list.
         """
+        dummy_np = NodePath('dummy_transform')
         dummy_np.set_pos(pos)
         dummy_np.set_scale(self.model_scale)
 
-        if normal.length_squared() > 0.001:
-            # If the plant is on a wall, rotate it so that it appears to be growing outward from the wall.
-            dummy_np.look_at(pos + normal, Vec3(0, 0, 1))
-            dummy_np.set_p(dummy_np, -90)
-            dummy_np.set_h(dummy_np, random.uniform(0, 360))
-        else:
-            # If the plants are located on the rooftop, place it upright.
+        if (hpr := self.calc_hpr(normal)) is None:
             dummy_np.set_h(random.uniform(0, 360))
+        else:
+            dummy_np.set_hpr(hpr)
+            dummy_np.set_h(dummy_np, random.uniform(0, 360))
 
         mat = dummy_np.get_mat()
         # Convert to a flat list.

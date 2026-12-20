@@ -48,7 +48,7 @@ class GeoMipSkyIsland(SkyIsland):
 
         vegetation = Vegetation(
             model_path="daisy/daisy.egg",
-            model_scale=Vec3(12),
+            model_scale=Vec3(10),
             base_density=0.02
         )
         vegetation.generate(self, heightfield_img)
@@ -91,7 +91,7 @@ class ShaderMeshSkyIsland(SkyIsland):
 
 class Clouds(NodePath):
 
-    def __init__(self, sun_dir, plane_center, size=6000):
+    def __init__(self, sun_dir, plane_center, size=6000, thickness=200):
         super().__init__(PandaNode('clouds'))
         self.plane = Plane(
             width=size,
@@ -101,15 +101,18 @@ class Clouds(NodePath):
 
         self.plane.reparent_to(self)
         self.set_transparency(TransparencyAttrib.M_alpha)
-        self.setup_shader(sun_dir, plane_center)
+        self.setup_shader(sun_dir, plane_center, size, thickness)
 
-    def setup_shader(self, sun_dir, plane_center):
+    def setup_shader(self, sun_dir, plane_center, size, thickness):
         shader = Shader.load(Shader.SL_GLSL, 'shaders/clouds_v.glsl', 'shaders/clouds_f.glsl')
         self.plane.set_shader(shader)
 
         self.plane.set_shader_input('sun_direction', sun_dir)
         self.plane.set_shader_input('camera', base.camera)
         self.plane.set_shader_input('plane_center', plane_center)
+
+        self.plane.set_shader_input('plane_size', size)
+        self.plane.set_shader_input('cloud_thickness', thickness)
 
 
 class Sky(NodePath):
@@ -177,18 +180,21 @@ class Scene(NodePath):
 
             yield island
 
-    def setup_light(self):
+    def setup_light(self, debug=False):
         ambient_light = NodePath(AmbientLight('ambient_light'))
         ambient_light.reparent_to(base.render)
-        ambient_light.node().set_color(LColor(0.6, 0.6, 0.6, 1.0))
+        ambient_light.node().set_color(LColor(0.4, 0.4, 0.4, 1.0))
         base.render.set_light(ambient_light)
 
         directional_light = NodePath(DirectionalLight('directional_light'))
         directional_light.node().get_lens().set_film_size(200, 200)
-        directional_light.node().get_lens().set_near_far(1, 100)
+        directional_light.node().get_lens().set_near_far(10, 600)
         directional_light.node().set_color(LColor(1, 1, 1, 1))
-        directional_light.set_pos_hpr(Point3(0, 0, 180), Vec3(-30, -45, 0))
-        directional_light.node().show_frustum()
+        directional_light.set_pos_hpr(Point3(0, 0, 300), Vec3(45, -30, 0))
+
         base.render.set_light(directional_light)
         directional_light.node().set_shadow_caster(True)
         base.render.set_shader_auto()
+
+        if debug:
+            directional_light.node().show_frustum()
