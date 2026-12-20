@@ -7,6 +7,8 @@ uniform float osg_FrameTime;
 uniform vec3 sun_direction;
 uniform mat4 p3d_ViewMatrixInverse;
 uniform vec3 plane_center;
+uniform float plane_size;
+uniform float cloud_thickness;
 
 uniform struct {
     vec4 color;
@@ -54,16 +56,21 @@ float fbm(vec3 p) {
 // Density function
 float getCloudDensity(vec3 pos) {
     vec3 sample_pos = pos * 0.02;
+    
+    // If making the clouds to be denser, decrease the value of 0.42 (for example, to 0.36).
     float d = fbm(sample_pos) - 0.42; 
 
-    // Thickness control (z from -300 to 500)
-    float height_fade = smoothstep(-500.0, -450.0, pos.z) * smoothstep(-300.0, -320.0, pos.z);
+    // Thickness control (relative to plane_center.z and cloud_thickness)
+    float rel_z = pos.z - plane_center.z;
+    float height_fade = smoothstep(-cloud_thickness, -cloud_thickness * 0.75, rel_z)
+                      * smoothstep(0.0, -cloud_thickness * 0.10, rel_z);
+
     d *= height_fade;
 
     // Circular fade-out (Precisely cropped based on the distance from the center coordinates of the Plane)
     float dist = length(pos.xy - plane_center.xy);
-    // float world_fade = smoothstep(1400.0, 1100.0, dist);
-    float world_fade = smoothstep(2800.0, 2200.0, dist);
+    float half_size = plane_size * 0.5;
+    float world_fade = smoothstep(half_size * 0.95, half_size * 0.75, dist);
     d *= world_fade;
 
     return max(d, 0.0);
@@ -71,15 +78,14 @@ float getCloudDensity(vec3 pos) {
 
 void main() {
     // Get the camera's world position
-    vec3 real_camera_pos = p3d_ViewMatrixInverse.xyz;
+    vec3 real_camera_pos = p3d_ViewMatrixInverse[3].xyz;
 
     // Generate light rays
     vec3 ro = vtx_pos; 
     vec3 rd = normalize(vtx_pos - real_camera_pos);
 
-    // int max_steps = 45;
     int max_steps = 55;       
-    float step_size = 4.5;  
+    float step_size = (cloud_thickness * 1.25) / float(max_steps);  
 
     float total_density = 0.0; 
     float total_light = 0.0;   
@@ -112,15 +118,12 @@ void main() {
     }
 
     // Calculating the final cloud colors and shading
-    // vec3 cloud_color = vec3(0.95, 0.96, 0.98);
-    // vec3 shadow_color = vec3(0.42, 0.42, 0.52);
     vec3 cloud_color = vec3(1.0, 1.0, 1.0);
     vec3 shadow_color = vec3(0.62, 0.72, 0.85);
 
-    // Ambient occlusion
-    // Slightly darken and lower the base of the clouds depending on altitude (depth) to emphasize the sense of depth
-    float height_factor = smoothstep(-300.0, -480.0, current_pos.z);
-    // vec3 local_shadow_color = mix(shadow_color, shadow_color * 0.75, height_factor);
+    // Ambient occlusion(relative to plane_center.z and cloud_thickness)
+    float rel_current_z = current_pos.z - plane_center.z;
+    float height_factor = smoothstep(0.0, -cloud_thickness * 0.90, rel_current_z);
     vec3 local_shadow_color = mix(shadow_color, shadow_color * 0.88, height_factor);
 
     // Calculating the glow (highlights) along the edges caused by forward scattering of sunlight
@@ -139,5 +142,4 @@ void main() {
     float final_alpha = mix(0.0, total_density, cloud_fog_factor);
 
     p3d_FragColor = vec4(final_sky_sea, final_alpha);
-    // p3d_FragColor = vec4(final_sky_sea, total_density);
 }

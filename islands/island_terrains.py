@@ -9,6 +9,7 @@ from panda3d.core import Point3, Vec3, Vec4
 from panda3d.core import SamplerState, TransformState
 from panda3d.core import Shader, ShaderTerrainMesh
 
+
 from texture_generator.heightmap_generator import ProcessHeightmapMixin
 
 
@@ -185,6 +186,37 @@ class TerrainGM(NodePath, IslandTerrainMixin):
 
         normalized_z = self.terrain.get_elevation(pixel_x, pixel_y)
         return normalized_z * self.height
+
+    def calc_normal_from_heightmap(self, px, py):
+        """Calculate the exact normals from the pixel coordinates.
+
+            Args:
+                px, py(float): pixel coordinates.
+            Returns:
+                LVector3f: Normalized normal
+        """
+        px0 = max(0, px - 1)
+        px1 = min(self.img_w - 1, px + 1)
+        py0 = max(0, py - 1)
+        py1 = min(self.img_h - 1, py + 1)
+
+        # Apply the scale sz and retrieve the height (Z) in actual world coordinates.
+        z_left = self.terrain.get_elevation(px0, py) * self.height
+        z_right = self.terrain.get_elevation(px1, py) * self.height
+        z_down = self.terrain.get_elevation(px, py0) * self.height
+        z_up = self.terrain.get_elevation(px, py1) * self.height
+
+        # Distance in the X-direction and distance in the Y-direction.
+        dx = (px1 - px0) * self.xy_scale
+        dy = (py1 - py0) * self.xy_scale
+
+        # Calculate the cross product of the tangent vectors in the X-axis
+        # and the Y-axis directions to find the exact normal vector.
+        tangent_x = Vec3(dx, 0, z_right - z_left)
+        tangent_y = Vec3(0, dy, z_up - z_down)
+        normal = tangent_x.cross(tangent_y)
+        normal.normalize()
+        return normal
 
 
 class GMBottomIsland(TerrainGM):
@@ -390,6 +422,45 @@ class TerrainSM(NodePath, IslandTerrainMixin):
         world_z = (height_val * self.height)
 
         return world_z
+
+    def calc_normal_from_heightmap(self, px, py):
+        """Calculate the exact normals from the pixel coordinates
+            (indices of a numpy.ndarray) in a heightmap image.
+
+            Args:
+                px, py(int): Indices of a numpy.ndarray(heightmap image)
+            Returns:
+                LVector3f: Normalized normal
+        """
+        px0 = max(0, px - 1)
+        px1 = min(self.img_w - 1, px + 1)
+        py0 = max(0, py - 1)
+        py1 = min(self.img_h - 1, py + 1)
+
+        # Convert pixel coordinates to world coordinates
+        scale = self.terrain.get_scale()
+        # wx = (px / float(self.img_w - 1)) * scale.x
+        # wy = (py / float(self.img_h - 1)) * scale.y
+        wx0 = (px0 / float(self.img_w - 1)) * scale.x
+        wx1 = (px1 / float(self.img_w - 1)) * scale.x
+        wy0 = (py0 / float(self.img_h - 1)) * scale.y
+        wy1 = (py1 / float(self.img_h - 1)) * scale.y
+
+        z_left = self.get_terrain_z(px0, py)
+        z_right = self.get_terrain_z(px1, py)
+        z_down = self.get_terrain_z(px, py0)
+        z_up = self.get_terrain_z(px, py1)
+
+        dx = wx1 - wx0
+        dy = wy1 - wy0
+
+        # Calculate the cross product of the tangent vectors in the X-axis
+        # and the Y-axis directions to find the exact normal vector.
+        tangent_x = Vec3(dx, 0, z_right - z_left)
+        tangent_y = Vec3(0, dy, z_up - z_down)
+        normal = tangent_x.cross(tangent_y)
+        normal.normalize()
+        return normal
 
 
 class SMBottomIsland(TerrainSM):
